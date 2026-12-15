@@ -10,15 +10,16 @@
 
 ```
 [Push / PR] → Lint (ruff) ┐
-                          ├→ Docker Build → Trivy 掃描 → Push to GHCR (main, +SBOM/provenance) → Deploy (pull + smoke test)
+                          ├→ Docker Build → Trivy 掃描 → Push to GHCR (main, +SBOM/provenance) → Deploy (production env 審核 → pull + smoke test)
           → Test (pytest + coverage + pip-audit) ┘
           → CodeQL (SAST)
 ```
 
 Lint 與 Test 平行執行；Docker 映像檔先在本機載入並以 Trivy 掃描，
 通過 HIGH/CRITICAL 門檻後才以 commit SHA 為 tag 推送到 GHCR（附 SBOM 與
-provenance 背書），deploy job 會拉取同一個映像檔並對 `/health` 做 smoke
-test 後才繼續部署。
+provenance 背書）。Deploy 走 GitHub Environment `production`：部署前需
+required reviewer 核准，拉取同一個映像檔並對 `/health` 做 smoke test 後
+才執行部署；同一時間只允許一個部署在跑（排隊不互砍）。
 
 ### 🛡️ DevSecOps Gates · 安全閘門
 
@@ -39,7 +40,9 @@ test 後才繼續部署。
 | `tests/` | pytest test suite |
 | `Dockerfile` | Container image build |
 | `.github/workflows/ci-cd.yml` | Pipeline definition |
+| `.github/workflows/deploy.yml` | 可複用部署 workflow（CI 呼叫 + 手動回滾 dispatch） |
 | `.github/workflows/codeql.yml` | CodeQL SAST workflow |
+| `docs/DESIGN.md` | 設計方向與規格 |
 | `.github/dependabot.yml` | Weekly dependency updates (pip / actions / docker) |
 | `ruff.toml` | Lint + format configuration |
 | `.dockerignore` | Docker build exclusions |
@@ -68,14 +71,24 @@ docker run -p 8000:8000 ai-cicd-workflow
 
 ---
 
-## 🚢 Deploy · 部署
+## 🚢 Deploy · 部署與回滾
 
-The `deploy` job in `.github/workflows/ci-cd.yml` only runs on pushes to `main`
-after lint, test, and docker-build all pass. `docker-build` pushes the image to
-`ghcr.io/<owner>/<repo>:<sha>` using the built-in `GITHUB_TOKEN`（首次推送會自動建立
-private package）。`deploy` 拉取同一個映像檔、驗證 `/health` 後才執行部署 ——
-把 placeholder step 換成實際部署（SSH、cloud provider CLI 等），憑證一律存在
-GitHub Actions secrets，切勿 commit 進 repo。
+`deploy` 定義在可複用的 `.github/workflows/deploy.yml`，有兩個入口：
+
+- **例行部署**：`ci-cd.yml` 在 lint、test、docker-build 全數通過後，於 push 到
+  `main` 時以 `${{ github.sha }}` 呼叫它。
+- **手動回滾**：Actions → **Deploy** → Run workflow，輸入任一歷史 commit SHA
+  （映像以 SHA 為不可變 tag 存於 GHCR，回滾 = 重新部署舊 SHA），並填寫 reason
+  供稽核。也可用 CLI：
+
+  ```bash
+  gh workflow run deploy.yml -f sha=<舊commit的完整SHA> -f reason="rollback: <原因>"
+  ```
+
+部署走 GitHub Environment **`production`**：需 required reviewer 核准才會執行
+（Settings → Environments → production 設定），實際目標的憑證放在
+**environment secrets**（只綁定 production，不混入 repo 層級）。把 deploy.yml
+的 placeholder 想成接線盒：SSH、cloud provider CLI 皆可，拉同一個 SHA tag 映像。
 
 若 deploy 拉取映像檔時出現權限錯誤，到 GitHub 套件頁面 → Package settings →
 Manage Actions access，把此 repo 加入並授權 Read 即可。

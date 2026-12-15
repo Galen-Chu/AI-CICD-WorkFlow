@@ -1,0 +1,111 @@
+# 📐 Design · 設計方向與規格
+
+> 本文件描述此 repo 的 CI/CD 設計決策與規格。已實作的行為以程式碼為準，
+> 本文件與之同步維護；Roadmap 段落為尚未實作的規劃。
+
+---
+
+## 🎯 設計原則
+
+1. **門檻前置**：品質與安全檢查發生在映像進入 registry 之前，部署發生在
+   全部閘門通過之後。
+2. **不可變交付物**：映像以 commit SHA 為 tag，一次建置到處引用；回滾即
+   重新部署舊 SHA，不需要重建。
+3. **最小權限**：每個 workflow / job 只宣告需要的 `permissions`；
+   部署憑證放在 environment secrets，不進 repo。
+4. **部署是受治理的動作**：production 環境有 required reviewer、分支限制
+   與互斥（排隊不互砍）。
+
+---
+
+## 🏗️ 架構
+
+```
+[Push/PR to main] ─┬─ lint (ruff check + format)
+                   ├─ test (pytest --cov-fail-under=80, pip-audit -r requirements.txt)
+                   ├─ CodeQL (python, security-extended；每週排程加掃)
+                   └─ docker-build
+                        ├─ Stage 1: buildx load 到本機 + 匯出 GHA layer cache
+                        ├─ Stage 2: Trivy 閘門（HIGH/CRITICAL 且有修補版即失敗）
+                        └─ Stage 3 (僅 main push): 重建自 cache 推 GHCR，附 SBOM + provenance
+                             └─ deploy（可複用 workflow，production 環境）
+                                  ├─ required reviewer 核准
+                                  ├─ docker pull GHCR:<sha>
+                                  ├─ smoke test /health（15s 重試窗口）
+                                  └─ 部署（placeholder，接真實目標）
+```
+
+- `ci-cd.yml`：主管線；concurrency 只取消 PR 的舊 run（main 上的 run 不砍，
+  避免部署中斷頭）。
+- `deploy.yml`：同時支援 `workflow_call`（CI 例行部署）與 `workflow_dispatch`
+  （手動回滾，輸入舊 SHA + reason）。
+- `codeql.yml`：獨立 SAST。
+
+---
+
+## 🛡️ 閘門規格
+
+| 閘門 | 位置 | 失敗條件 |
+|------|------|----------|
+| ruff check / format | lint job | 任何 lint 或格式違規 |
+| pytest | test job | 任何測試失敗 |
+| 覆蓋率 | test job | `--cov-fail-under=80`（目前實際 ~90%） |
+| pip-audit | test job | requirements.txt 解析樹（含傳遞依賴）有任一已知漏洞 |
+| Trivy | docker-build | 映像有 HIGH/CRITICAL 且上游已提供修補版本的 CVE |
+| CodeQL | codeql.yml | security-extended 規則集任何 alert（預設 fail on error 等級） |
+
+**取捨記錄：**
+- pip-audit 採 requirements-file 模式而非掃整個環境：避免誤掃 CI runner
+  內建工具（如 pip 本身）的 advisory 造成的環境性誤判。
+- Trivy `ignore-unfixed`：無修補版本的 CVE 擋了也無解，層級降到可見即可。
+- `.trivyignore` 僅收錄有書面理由與移除條件的豁免（目前一條：
+  CVE-2025-47273，官方 python:3.15-slim 基底 layer 的建置殘骸，詳見檔內註解）。
+
+---
+
+## 🌍 環境與核准
+
+GitHub Environment **`production`**：
+
+- **Required reviewer**：部署開始前需人工核准（Actions 頁面或
+  `gh api` / pending deployments API）。
+- **分支政策**：僅 `main` 可部署至 production。
+- **Secrets**：真實部署目標的憑證放在 environment secrets（例：
+  `DEPLOY_SSH_KEY`、`CLOUD_API_TOKEN`），與 repo 層級 secrets 分離。
+- **互斥**：`concurrency: deploy-production`，排隊執行、不取消進行中的部署。
+
+---
+
+## 🏷️ 映像與回滾
+
+- Tag 規則：`ghcr.io/<owner>/<repo>:<完整 commit SHA>`，不使用 `latest`。
+- 每次推播附 **SBOM** 與 **provenance（mode=max）** 背書（GHCR 套件頁可見）。
+- 回滾程序（Rollback runbook）：
+  1. Actions → Deploy → Run workflow → 填入上一個健康版本的完整 SHA 與 reason。
+  2. 核准 production 部署。
+  3. 確認 smoke test 與新版本運行。
+  4. 事後在 repo 開 issue 記錄事故與根因。
+
+---
+
+## 🔐 權限矩陣
+
+| Workflow / job | contents | packages | security-events |
+|---|---|---|---|
+| ci-cd（預設） | read | — | — |
+| docker-build | read | write | — |
+| deploy.yml | read | read | — |
+| codeql.yml | read | — | write |
+
+---
+
+## 🗺️ Roadmap（尚未實作）
+
+- **真實部署目標**：deploy.yml 的 placeholder 換成實際部署。候選與所需：
+  - Fly.io / Render：帳號 + API token（environment secret）
+  - Azure Container Apps：Azure 訂閱 + credentials
+  - VPS：SSH key（environment secret）+ docker-compose 檔
+- **合成監控**：`schedule:` workflow 定時打部署端點 `/health`，失敗自動開 issue。
+- **釋出自動化**：conventional commits + release-please，tag 觸發 Release 與 changelog。
+- **Branch protection**：main 要求 PR 與狀態檢查（需 repo 設定，改為 PR 制開發）。
+- **多架構映像**：buildx `platforms: linux/amd64,linux/arm64`。
