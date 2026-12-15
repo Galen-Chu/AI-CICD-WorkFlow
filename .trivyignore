@@ -1,0 +1,9 @@
+# Trivy exemptions — each entry needs a reason and a removal condition.
+#
+# setuptools 70.3.0 exists only as a build-time remnant inside the official
+# python:3.15-slim base layer (installed during image bootstrap, deleted in a
+# later layer; the final filesystem ships setuptools 84.2.1 via our Dockerfile
+# floor). Not exploitable at runtime — nothing imports it.
+# Remove this entry once python:3.15-slim republishes without the remnant
+# (Dependabot's docker digest bumps will surface the fixed build).
+CVE-2025-47273

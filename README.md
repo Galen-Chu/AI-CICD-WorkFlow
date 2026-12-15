@@ -10,12 +10,24 @@
 
 ```
 [Push / PR] → Lint (ruff) ┐
-                          ├→ Docker Build → Push to GHCR (main only) → Deploy (pull + smoke test)
-          → Test (pytest + coverage) ┘
+                          ├→ Docker Build → Trivy 掃描 → Push to GHCR (main, +SBOM/provenance) → Deploy (pull + smoke test)
+          → Test (pytest + coverage + pip-audit) ┘
+          → CodeQL (SAST)
 ```
 
-Lint 與 Test 平行執行；Docker 映像檔以 commit SHA 為 tag 推送到 GHCR，
-deploy job 會拉取同一���映像檔並對 `/health` 做 smoke test 後才繼續部署。
+Lint 與 Test 平行執行；Docker 映像檔先在本機載入並以 Trivy 掃描，
+通過 HIGH/CRITICAL 門檻後才以 commit SHA 為 tag 推送到 GHCR（附 SBOM 與
+provenance 背書），deploy job 會拉取同一個映像檔並對 `/health` 做 smoke
+test 後才繼續部署。
+
+### 🛡️ DevSecOps Gates · 安全閘門
+
+| Gate | 攔截點 | 說明 |
+|------|--------|------|
+| `pip-audit` | test job | 依賴漏洞（OSV，含傳遞依賴） |
+| `Trivy` | docker-build job | 映像漏洞，HIGH/CRITICAL 且有修補版本即失敗（已知豁免記錄於 `.trivyignore`，附原因與移除條件） |
+| `CodeQL` | 獨立 workflow | 靜態程式碼安全分析（security-extended 規則集） |
+| SBOM + provenance | 推送時 | 映像附帶軟體物料清單與建置來源證明 |
 
 ---
 
@@ -27,6 +39,7 @@ deploy job 會拉取同一���映像檔並對 `/health` 做 smoke test 後�
 | `tests/` | pytest test suite |
 | `Dockerfile` | Container image build |
 | `.github/workflows/ci-cd.yml` | Pipeline definition |
+| `.github/workflows/codeql.yml` | CodeQL SAST workflow |
 | `.github/dependabot.yml` | Weekly dependency updates (pip / actions / docker) |
 | `ruff.toml` | Lint + format configuration |
 | `.dockerignore` | Docker build exclusions |
