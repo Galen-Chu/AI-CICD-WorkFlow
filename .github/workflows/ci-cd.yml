@@ -107,7 +107,11 @@ jobs:
     # approval gate, smoke test). The same workflow doubles as the manual
     # rollback path — dispatch it with an older sha. Note: jobs that call
     # reusable workflows cannot carry an `if:` — the push-only gating lives
-    # inside deploy.yml instead.
+    # inside deploy.yml instead. Job-level permissions must cover what the
+    # called workflow requests (the workflow-level default is contents-only).
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/deploy.yml
     with:
       sha: ${{ github.sha }}
