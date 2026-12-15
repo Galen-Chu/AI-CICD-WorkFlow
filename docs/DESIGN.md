@@ -110,12 +110,15 @@ Live URL：https://ai-cicd-workflow.fly.dev
 **設定狀態機**：`FLY_API_TOKEN` 未設定時，deploy 步驟以 warning 跳過、管線維持
 綠燈；設定後自動切換為實際部署 + live URL smoke test（60s 重試窗口）。
 
-**所需 environment secrets（production）**：
+**所需 secrets**：
 
-| Secret | 必要性 | 來源 |
+| Secret | 層級 | 說明 |
 |---|---|---|
-| `FLY_API_TOKEN` | 必要 | `fly tokens create deploy -a ai-cicd-workflow` |
-| `DOCKER_AUTH_CONFIG` | 僅當 GHCR 套件維持 private | `{"auths":{"ghcr.io":{"auth":"<base64 USER:PAT>"}}}`，PAT 需 `read:packages` |
+| `FLY_API_TOKEN` | repo（經 `secrets: inherit` 傳入 deploy workflow——被呼叫的 workflow 不會自動繼承 secrets） | `fly tokens create deploy -a ai-cicd-workflow`，僅部署範圍 |
+
+GHCR 套件已設為 public（映像內容皆為公開程式碼），Fly 匿名即可拉取，
+故不需 registry 憑證；若日後改回 private，於 repo 加 `DOCKER_AUTH_CONFIG`
+（`{"auths":{"ghcr.io":{"auth":"<base64 USER:PAT>"}}}`，PAT 需 `read:packages`）。
 
 **注意**：Launch UI 生成的 fly.toml 預設 `internal_port = 8080`，與 Dockerfile 的
 gunicorn（8000）不符——併入時已修正為 8000，之後的部署才會健康。

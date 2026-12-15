@@ -112,6 +112,9 @@ jobs:
     permissions:
       contents: read
       packages: read
+    # Called workflows receive no secrets unless passed explicitly —
+    # FLY_API_TOKEN (repo-level) must be inherited for the deploy to run.
+    secrets: inherit
     uses: ./.github/workflows/deploy.yml
     with:
       sha: ${{ github.sha }}

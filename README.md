@@ -98,24 +98,17 @@ fly.toml 已調整併入 repo（Launch UI 生成的版本將 internal_port 誤�
 
 ```bash
 fly tokens create deploy -a ai-cicd-workflow
-# → GitHub Settings → Environments → production → Add secret：FLY_API_TOKEN
+# → GitHub Settings → Secrets and variables → Actions → New repository secret：
+#   FLY_API_TOKEN（ci-cd 以 secrets: inherit 傳入部署 workflow）
 ```
 
 之後每次 push 到 main（核准後）即由管線部署 SHA 映像，
 live URL：https://ai-cicd-workflow.fly.dev
 
-GHCR 套件為 private 時，Fly 另需要拉取憑證：建立一個具 `read:packages`
-權限的 classic PAT，在本地產生 DOCKER_AUTH_CONFIG 後加為同環境的 secret：
-
-```bash
-echo "{\"auths\":{\"ghcr.io\":{\"auth\":\"$(echo -n 'USERNAME:PAT' | base64)\"}}}"
-# 把輸出整段設為 secret DOCKER_AUTH_CONFIG
-```
-
-（若日後把 GHCR 套件設為 public——內容皆為公開程式碼——此 secret 可移除。）
-
-若 deploy 拉取映像檔時出現權限錯誤，到 GitHub 套件頁面 → Package settings →
-Manage Actions access，把此 repo 加入並授權 Read 即可。
+GHCR 套件已設為 public（內容皆為公開程式碼），Fly 可匿名拉取映像；
+若日後改回 private，需另設 `DOCKER_AUTH_CONFIG`（作法見 docs/DESIGN.md →
+Deployment）。若 deploy 拉取映像檔時出現權限錯誤，到 GitHub 套件頁面 →
+Package settings → Manage Actions access，把此 repo 加入並授權 Read 即可。
 
 For a full CI/CD toolkit with lint, test, build, deploy, and rollback scripts,
 see [program-g-code](https://github.com/Galen-Chu/program-g-code).
