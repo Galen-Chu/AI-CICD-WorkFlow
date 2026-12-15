@@ -1,0 +1,73 @@
+name: Dependabot auto-merge
+
+# Selective auto-merge: PRs from dependabot that touch ONLY requirements-dev.txt
+# (CI tooling — pytest, ruff, pip-audit — never shipped in the image) are
+# squash-merged once CI/CD and CodeQL both pass. Everything else (production
+# deps, Dockerfile, actions) always stays manual.
+#
+# The merge is still a push to main: the gated deploy remains the human
+# control point for anything reaching production.
+on:
+  pull_request:
+    branches: ["main"]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+jobs:
+  automerge:
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Guard — dev-only files changed?
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files="$(gh pr view "$PR" --json files -q '.files[].path')"
+          echo "changed files: $files"
+          if [ "$(echo "$files" | grep -vcE '^requirements-dev\.txt$')" -eq 0 ]; then
+            echo "dev-only=true" >> "$GITHUB_OUTPUT"
+            echo "Dev-only bump — eligible for auto-merge."
+          else
+            echo "dev-only=false" >> "$GITHUB_OUTPUT"
+            echo "Touches production files — manual review required."
+          fi
+      - name: Wait for CI/CD and CodeQL
+        if: steps.guard.outputs.dev-only == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Poll only the two pipeline checks (watching "all" checks would
+          # include this workflow itself and never finish).
+          ok=0
+          for i in $(seq 1 60); do
+            states="$(gh pr checks "$PR" --json name,state -q 'map(select(.name=="CI/CD" or .name=="CodeQL")) | map(.state) | join(",")')"
+            echo "[poll $i] pipeline checks: $states"
+            if echo "$states" | grep -qE 'FAILURE|ERROR|TIMED_OUT|ACTION_REQUIRED'; then
+              echo "A pipeline check failed — leaving PR for manual review."
+              exit 0
+            fi
+            if [ "$(echo "$states" | tr ',' '\n' | grep -c '^SUCCESS$')" -eq 2 ]; then
+              ok=1; break
+            fi
+            sleep 20
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::Pipeline checks did not turn green within 20 minutes"
+            exit 1
+          fi
+      - name: Squash-merge the dev-only bump
+        if: steps.guard.outputs.dev-only == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr merge --squash --delete-branch "$PR"
+          echo "Auto-merged dev-only dependency bump (CI/CD + CodeQL green)."

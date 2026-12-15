@@ -100,6 +100,8 @@ SHA 映像 → 線上 `/health` 煙霧測試。所需 secret（`FLY_API_TOKEN`�
 觸發與排程的完整說明見 `docs/DESIGN.md` →「Triggers & Cadence」：
 線上服務只在 push 到 main（經核可）或手動 dispatch 時更新；每週排程
 （CodeQL 重掃、Dependabot 依賴檢查）皆為掃描性質，不會部署。
+Dependabot 純 dev 相依（僅 `requirements-dev.txt`）的 PR 會在雙綠後
+自動合併（`dependabot-automerge.yml`）；正式相依一律人工。
 
 之後每次 push 到 main（核准後）即由管線部署 SHA 映像，
 live URL：https://ai-cicd-workflow.fly.dev

@@ -36,6 +36,11 @@
 | CodeQL `schedule` | 每週一 03:23 UTC | 重新分析程式碼（偵測新規則/新漏洞） |
 | Dependabot（pip / actions / docker） | 每週 | 檢查依賴更新 → 開 PR；**合併 PR 才會**觸發部署 |
 
+**選擇性自動合併**（`dependabot-automerge.yml`）：dependabot 的 PR 若
+**只動 `requirements-dev.txt`**（CI 工具，不進正式映像），在 CI/CD 與
+CodeQL 雙綠後自動 squash 合併；其餘（正式依賴、Dockerfile、actions）
+一律人工。自動合併後仍是一次 push 到 main——**部署閘門依然是人工核可**。
+
 沒有任何每月排程；也沒有任何排程會直接更新線上服務——**唯一的部署路徑
 是 push 到 main（經核可）或人工 dispatch**。
 
