@@ -1,12 +1,13 @@
 # Fly.io deployment config — https://fly.io/docs/reference/configuration/
 #
-# The app `ai-cicd-workflow` was created via the Fly Launch UI (region iad).
-# NOTE: the Launch UI's generated fly.toml suggested internal_port 8080 —
-# corrected to 8000 to match gunicorn's bind in the Dockerfile.
+# The app `ai-cicd-workflow` is LIVE at https://ai-cicd-workflow.fly.dev
+# (created via the Fly Launch UI, region iad). The Launch UI's generated
+# fly.toml suggested internal_port 8080 — corrected to 8000 to match
+# gunicorn's bind in the Dockerfile.
 #
-# Remaining one-time step (see docs/DESIGN.md → Deployment):
-#   fly tokens create deploy -a ai-cicd-workflow
-#   # → GitHub Settings → Environments → production → secret FLY_API_TOKEN
+# Deploys are pipeline-managed: push to main → gates → approve → flyctl
+# rolling deploy of the sha-tagged image (FLY_API_TOKEN, repo-level,
+# passed to deploy.yml via `secrets: inherit`).
 app = "ai-cicd-workflow"
 primary_region = "iad"
 

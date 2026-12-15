@@ -90,17 +90,16 @@ docker run -p 8000:8000 ai-cicd-workflow
 （Settings → Environments → production 設定），實際目標的憑證放在
 **environment secrets**（只綁定 production，不混入 repo 層級）。
 
-### ✈️ 部署目標：Fly.io
+### ✈️ 部署目標：Fly.io · 運行中
 
-App `ai-cicd-workflow` 已透過 Fly Launch UI 建立並完成初次部署（美東 iad 區），
-fly.toml 已調整併入 repo（Launch UI 生成的版本將 internal_port 誤設 8080，
-已修正為 8000 以對應 gunicorn）。剩下唯一一步——把部署 token 交給管線：
+**Live：https://ai-cicd-workflow.fly.dev**（iad 區、256MB shared VM、常駐一台）
+部署完全由管線管理：push 到 main → 閘門 → 核可 → flyctl 以 rolling 策略部署
+SHA 映像 → 線上 `/health` 煙霧測試。所需 secret（`FLY_API_TOKEN`，repo 層，
+經 `secrets: inherit` 傳入 deploy workflow）已設定完成。
 
-```bash
-fly tokens create deploy -a ai-cicd-workflow
-# → GitHub Settings → Secrets and variables → Actions → New repository secret：
-#   FLY_API_TOKEN（ci-cd 以 secrets: inherit 傳入部署 workflow）
-```
+觸發與排程的完整說明見 `docs/DESIGN.md` →「Triggers & Cadence」：
+線上服務只在 push 到 main（經核可）或手動 dispatch 時更新；每週排程
+（CodeQL 重掃、Dependabot 依賴檢查）皆為掃描性質，不會部署。
 
 之後每次 push 到 main（核准後）即由管線部署 SHA 映像，
 live URL：https://ai-cicd-workflow.fly.dev

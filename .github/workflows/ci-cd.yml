@@ -3,6 +3,8 @@ name: CI/CD
 on:
   push:
     branches: ["main"]
+    # Docs-only pushes don't build a new image — skip the whole pipeline.
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
