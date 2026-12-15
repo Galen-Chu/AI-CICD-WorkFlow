@@ -26,6 +26,10 @@ permissions:
   contents: read
   packages: read
 
+# APP_NAME must match `app` in fly.toml; used to build the public URL.
+env:
+  APP_NAME: galen-ai-cicd-workflow
+
 jobs:
   deploy:
     # Runs on pushes to main (routine, called from ci-cd) and on manual
@@ -33,7 +37,7 @@ jobs:
     # don't push images.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # Deployment runs queue instead of cancelling each other — an in-flight
     # deploy must never be killed mid-rollback. (Job-level because a called
     # workflow's workflow-level concurrency is not honored.)
@@ -74,10 +78,43 @@ jobs:
           docker logs smoke || true
           docker rm -f smoke
           exit 1
-      - name: Deploy
+      - name: Deploy to Fly.io (skipped until FLY_API_TOKEN is configured)
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          # Only needed while the GHCR package stays private; ignored
+          # otherwise. Build from a PAT with read:packages — see
+          # docs/DESIGN.md → Deployment.
+          DOCKER_AUTH_CONFIG: ${{ secrets.DOCKER_AUTH_CONFIG }}
         run: |
           echo "Deploying ${{ steps.tag.outputs.sha }}"
           echo "Reason: ${{ inputs.reason || 'routine CI/CD deploy' }}"
-          echo "Deploy step placeholder — wire up the real target here"
-          echo "(SSH / cloud CLI), pulling the same sha-tagged image with"
-          echo "credentials stored as *environment* secrets under `production`."
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::warning::FLY_API_TOKEN is not set in the 'production' environment secrets — deploy to Fly.io skipped. Setup: docs/DESIGN.md → Deployment."
+            exit 0
+          fi
+          curl -sL https://fly.io/install.sh | sh
+          export FLYCTL_INSTALL=/home/runner/.fly
+          export PATH="$FLYCTL_INSTALL/bin:$PATH"
+          flyctl version
+          flyctl deploy --config fly.toml \
+            --image "ghcr.io/${GITHUB_REPOSITORY,,}:${{ steps.tag.outputs.sha }}" \
+            --strategy rolling
+      - name: Smoke test the live URL
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "Skipping live smoke test (no FLY_API_TOKEN — Fly deploy skipped)."
+            exit 0
+          fi
+          URL="https://${APP_NAME}.fly.dev/health"
+          for i in $(seq 1 30); do
+            if response="$(curl -fsS "$URL")"; then
+              echo "Live health check ($URL): $response"
+              echo "$response" | grep -q '"status":"ok"'
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::$URL did not become healthy within 60s"
+          exit 1

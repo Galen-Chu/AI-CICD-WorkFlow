@@ -1,0 +1,21 @@
+# Fly.io deployment config — https://fly.io/docs/reference/configuration/
+# One-time setup (see docs/DESIGN.md → Deployment):
+#   fly auth signup && fly apps create galen-ai-cicd-workflow
+#   # then put a deploy token in the GitHub `production` environment:
+#   #   FLY_API_TOKEN  (fly tokens create deploy -a galen-ai-cicd-workflow)
+app = "galen-ai-cicd-workflow"
+primary_region = "nrt" # Tokyo — closest region to TW
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+
+  # Keep one machine running so the demo URL stays warm (no cold-start lag).
+  min_machines_running = 1
+  auto_start_machines = true
+  auto_stop_machines = false
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 100
+    hard_limit = 150

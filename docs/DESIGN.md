@@ -99,13 +99,34 @@ GitHub Environment **`production`**：
 
 ---
 
+## ✈️ Deployment · 部署目標（已接線：Fly.io）
+
+**選擇 Fly.io 的理由**：原生支援以映像 tag/digest 部署（與不可變交付物設計
+對齊）、第一級 `fly rollback`（與本 repo 的 SHA 回滾互補）、設定即程式碼
+（`fly.toml` 進版控）。區域 `nrt`（東京，離台灣最近），全程 HTTPS。
+
+**設定狀態機**：`FLY_API_TOKEN` 未設定時，deploy 步驟以 warning 跳過、管線維持
+綠燈；設定後自動切換為實際部署 + live URL smoke test（60s 重試窗口）。
+
+**所需 environment secrets（production）**：
+
+| Secret | 必要性 | 來源 |
+|---|---|---|
+| `FLY_API_TOKEN` | 必要 | `fly tokens create deploy -a galen-ai-cicd-workflow` |
+| `DOCKER_AUTH_CONFIG` | 僅當 GHCR 套件維持 private | `{"auths":{"ghcr.io":{"auth":"<base64 USER:PAT>"}}}`，PAT 需 `read:packages` |
+
+一次性準備：`fly auth signup` → `fly apps create galen-ai-cicd-workflow` →
+設定上述 secrets。app 名稱若被占用，改 `fly.toml` 與 deploy.yml 的 `APP_NAME`。
+
+**回滾的兩條路**：
+1. 管 SHA（現有）：Dispatch deploy.yml 帶舊 SHA → 拉舊映像重新部署。
+2. Fly 原生：`fly rollback -a galen-ai-cicd-workflow`（回到上一個 release）。
+
+---
+
 ## 🗺️ Roadmap（尚未實作）
 
-- **真實部署目標**：deploy.yml 的 placeholder 換成實際部署。候選與所需：
-  - Fly.io / Render：帳號 + API token（environment secret）
-  - Azure Container Apps：Azure 訂閱 + credentials
-  - VPS：SSH key（environment secret）+ docker-compose 檔
-- **合成監控**：`schedule:` workflow 定時打部署端點 `/health`，失敗自動開 issue。
+- **合成監控**：`schedule:` workflow 定時打 https://galen-ai-cicd-workflow.fly.dev/health，失敗自動開 issue。
 - **釋出自動化**：conventional commits + release-please，tag 觸發 Release 與 changelog。
 - **Branch protection**：main 要求 PR 與狀態檢查（需 repo 設定，改為 PR 制開發）。
 - **多架構映像**：buildx `platforms: linux/amd64,linux/arm64`。

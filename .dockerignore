@@ -6,3 +6,5 @@ venv/
 .git/
 .github/
 tests/
+fly.toml
+docs/

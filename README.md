@@ -43,6 +43,7 @@ required reviewer 核准，拉取同一個映像檔並對 `/health` 做 smoke te
 | `.github/workflows/deploy.yml` | 可複用部署 workflow（CI 呼叫 + 手動回滾 dispatch） |
 | `.github/workflows/codeql.yml` | CodeQL SAST workflow |
 | `docs/DESIGN.md` | 設計方向與規格 |
+| `fly.toml` | Fly.io 部署設定（app、區域、HTTP 服務） |
 | `.github/dependabot.yml` | Weekly dependency updates (pip / actions / docker) |
 | `ruff.toml` | Lint + format configuration |
 | `.dockerignore` | Docker build exclusions |
@@ -87,8 +88,35 @@ docker run -p 8000:8000 ai-cicd-workflow
 
 部署走 GitHub Environment **`production`**：需 required reviewer 核准才會執行
 （Settings → Environments → production 設定），實際目標的憑證放在
-**environment secrets**（只綁定 production，不混入 repo 層級）。把 deploy.yml
-的 placeholder 想成接線盒：SSH、cloud provider CLI 皆可，拉同一個 SHA tag 映像。
+**environment secrets**（只綁定 production，不混入 repo 層級）。
+
+### ✈️ 部署目標：Fly.io（一次性設定）
+
+deploy.yml 已接好 Fly.io（`fly.toml`，東京區）。在 FLY_API_TOKEN 設定前，
+部署步驟會以 warning 跳過、管線保持綠燈。啟用只需三步：
+
+1. 在 https://fly.io 註冊，然後建立 app（名稱需與 `fly.toml` 一致）：
+   ```bash
+   fly auth signup
+   fly apps create galen-ai-cicd-workflow
+   ```
+2. 產生部署 token，貼到 GitHub **Settings → Environments → production →
+   Add secret**，名稱 `FLY_API_TOKEN`：
+   ```bash
+   fly tokens create deploy -a galen-ai-cicd-workflow
+   ```
+3. 下一次部署（push 到 main 或手動 dispatch）即上線，
+   live URL：https://galen-ai-cicd-workflow.fly.dev
+
+GHCR 套件為 private 時，Fly 另需要拉取憑證：建立一個具 `read:packages`
+權限的 classic PAT，在本地產生 DOCKER_AUTH_CONFIG 後加為同環境的 secret：
+
+```bash
+echo "{\"auths\":{\"ghcr.io\":{\"auth\":\"$(echo -n 'USERNAME:PAT' | base64)\"}}}"
+# 把輸出整段設為 secret DOCKER_AUTH_CONFIG
+```
+
+（若日後把 GHCR 套件設為 public——內容皆為公開程式碼——此 secret 可移除。）
 
 若 deploy 拉取映像檔時出現權限錯誤，到 GitHub 套件頁面 → Package settings →
 Manage Actions access，把此 repo 加入並授權 Read 即可。
