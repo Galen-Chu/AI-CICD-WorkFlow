@@ -22,20 +22,24 @@ on:
         required: false
         type: string
 
-# Deployment runs queue instead of cancelling each other — an in-flight
-# deploy must never be killed mid-rollback.
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
-
 permissions:
   contents: read
   packages: read
 
 jobs:
   deploy:
+    # Runs on pushes to main (routine, called from ci-cd) and on manual
+    # dispatch (rollback). Never on PR-triggered pipeline runs — PR builds
+    # don't push images.
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Deployment runs queue instead of cancelling each other — an in-flight
+    # deploy must never be killed mid-rollback. (Job-level because a called
+    # workflow's workflow-level concurrency is not honored.)
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     # GitHub Environment `production`: deployments pause for the required
     # reviewer's approval and can use environment-scoped secrets. Create it
     # once via repo Settings → Environments (see docs/DESIGN.md).

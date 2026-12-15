@@ -103,10 +103,11 @@ jobs:
 
   deploy:
     needs: docker-build
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     # Delegates to the reusable deploy workflow (production environment,
     # approval gate, smoke test). The same workflow doubles as the manual
-    # rollback path — dispatch it with an older sha.
+    # rollback path — dispatch it with an older sha. Note: jobs that call
+    # reusable workflows cannot carry an `if:` — the push-only gating lives
+    # inside deploy.yml instead.
     uses: ./.github/workflows/deploy.yml
     with:
       sha: ${{ github.sha }}
