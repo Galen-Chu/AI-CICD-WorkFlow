@@ -1,5 +1,7 @@
 # ⚙️ AI-CICD-WorkFlow
 
+![CI/CD](https://github.com/Galen-Chu/AI-CICD-WorkFlow/actions/workflows/ci-cd.yml/badge.svg)
+
 > Continuous Integration / Continuous Deployment pipeline scaffold.
 
 ---
@@ -37,7 +39,8 @@ deploy job 會拉取同一���映像檔並對 `/health` 做 smoke test 後�
 pip install -r requirements-dev.txt
 ruff check src tests        # lint
 ruff format --check src tests  # format check（ruff format 可自動修正）
-pytest -v --cov=src         # 測試 + 覆蓋率
+pytest -v --cov=src --cov-fail-under=80   # 測試 + 覆蓋率門檻
+pip-audit -r requirements.txt   # 依賴漏洞掃描（OSV，含傳遞依賴）
 python -m src.app
 ```
 

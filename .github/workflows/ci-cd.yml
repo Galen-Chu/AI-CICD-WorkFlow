@@ -18,46 +18,56 @@ permissions:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
-      # Lint only needs ruff itself — skip flask/gunicorn/pytest here.
-      - run: pip install ruff==0.16.10
+          python-version: "3.15"
+          cache: pip
+      # Install from requirements-dev.txt so the ruff version has a single
+      # source of truth (a bare `pip install ruff==x.y.z` here would drift).
+      - run: pip install -r requirements-dev.txt
       - run: ruff check src tests
       - run: ruff format --check src tests
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.15"
           cache: pip
       - run: pip install -r requirements-dev.txt
-      - run: pytest -v --cov=src --cov-report=term-missing
+      # Coverage gate: fail the build when coverage drops below the threshold.
+      - run: pytest -v --cov=src --cov-report=term-missing --cov-fail-under=80
+      # Fail the build on any known vulnerability in the production
+      # dependency tree (OSV). Requirements-file mode resolves transitives
+      # while ignoring ambient tooling (e.g. the runner's pip itself).
+      - run: pip-audit --strict -r requirements.txt
 
   docker-build:
     needs: [lint, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compute image name (GHCR requires lowercase)
         id: image
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build (push to GHCR on main pushes; build-only on PRs)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -69,11 +79,12 @@ jobs:
     needs: docker-build
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: read
     steps:
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
