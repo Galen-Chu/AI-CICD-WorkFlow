@@ -1,6 +1,7 @@
 # ⚙️ AI-CICD-WorkFlow
 
 ![CI/CD](https://github.com/Galen-Chu/AI-CICD-WorkFlow/actions/workflows/ci-cd.yml/badge.svg)
+![CodeQL](https://github.com/Galen-Chu/AI-CICD-WorkFlow/actions/workflows/codeql.yml/badge.svg)
 
 > Continuous Integration / Continuous Deployment pipeline scaffold.
 
@@ -42,7 +43,9 @@ required reviewer 核准，拉取同一個映像檔並對 `/health` 做 smoke te
 | `.github/workflows/ci-cd.yml` | Pipeline definition |
 | `.github/workflows/deploy.yml` | 可複用部署 workflow（CI 呼叫 + 手動回滾 dispatch） |
 | `.github/workflows/codeql.yml` | CodeQL SAST workflow |
+| `.github/workflows/dependabot-automerge.yml` | dev 相依選擇性自動合併 |
 | `docs/DESIGN.md` | 設計方向與規格 |
+| `.trivyignore` | 映像掃描豁免（附原因與移除條件） |
 | `fly.toml` | Fly.io 部署設定（app、區域、HTTP 服務） |
 | `.github/dependabot.yml` | Weekly dependency updates (pip / actions / docker) |
 | `ruff.toml` | Lint + format configuration |
@@ -87,8 +90,8 @@ docker run -p 8000:8000 ai-cicd-workflow
   ```
 
 部署走 GitHub Environment **`production`**：需 required reviewer 核准才會執行
-（Settings → Environments → production 設定），實際目標的憑證放在
-**environment secrets**（只綁定 production，不混入 repo 層級）。
+（Settings → Environments → production 設定），部署憑證為 repo 層的
+`FLY_API_TOKEN`（deploy-scoped，經 `secrets: inherit` 傳入部署 workflow）。
 
 ### ✈️ 部署目標：Fly.io · 運行中
 
@@ -102,9 +105,6 @@ SHA 映像 → 線上 `/health` 煙霧測試。所需 secret（`FLY_API_TOKEN`�
 （CodeQL 重掃、Dependabot 依賴檢查）皆為掃描性質，不會部署。
 Dependabot 純 dev 相依（僅 `requirements-dev.txt`）的 PR 會在雙綠後
 自動合併（`dependabot-automerge.yml`）；正式相依一律人工。
-
-之後每次 push 到 main（核准後）即由管線部署 SHA 映像，
-live URL：https://ai-cicd-workflow.fly.dev
 
 GHCR 套件已設為 public（內容皆為公開程式碼），Fly 可匿名拉取映像；
 若日後改回 private，需另設 `DOCKER_AUTH_CONFIG`（作法見 docs/DESIGN.md →
