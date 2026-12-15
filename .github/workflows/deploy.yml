@@ -49,6 +49,9 @@ jobs:
     # once via repo Settings → Environments (see docs/DESIGN.md).
     environment: production
     steps:
+      # flyctl needs fly.toml from the repo (image-only deploys used to
+      # need no checkout here — that changed when we wired Fly).
+      - uses: actions/checkout@v7
       - name: Resolve image tag
         id: tag
         run: echo "sha=${{ inputs.sha || github.sha }}" >> "$GITHUB_OUTPUT"
