@@ -90,23 +90,19 @@ docker run -p 8000:8000 ai-cicd-workflow
 （Settings → Environments → production 設定），實際目標的憑證放在
 **environment secrets**（只綁定 production，不混入 repo 層級）。
 
-### ✈️ 部署目標：Fly.io（一次性設定）
+### ✈️ 部署目標：Fly.io
 
-deploy.yml 已接好 Fly.io（`fly.toml`，東京區）。在 FLY_API_TOKEN 設定前，
-部署步驟會以 warning 跳過、管線保持綠燈。啟用只需三步：
+App `ai-cicd-workflow` 已透過 Fly Launch UI 建立並完成初次部署（美東 iad 區），
+fly.toml 已調整併入 repo（Launch UI 生成的版本將 internal_port 誤設 8080，
+已修正為 8000 以對應 gunicorn）。剩下唯一一步——把部署 token 交給管線：
 
-1. 在 https://fly.io 註冊，然後建立 app（名稱需與 `fly.toml` 一致）：
-   ```bash
-   fly auth signup
-   fly apps create galen-ai-cicd-workflow
-   ```
-2. 產生部署 token，貼到 GitHub **Settings → Environments → production →
-   Add secret**，名稱 `FLY_API_TOKEN`：
-   ```bash
-   fly tokens create deploy -a galen-ai-cicd-workflow
-   ```
-3. 下一次部署（push 到 main 或手動 dispatch）即上線，
-   live URL：https://galen-ai-cicd-workflow.fly.dev
+```bash
+fly tokens create deploy -a ai-cicd-workflow
+# → GitHub Settings → Environments → production → Add secret：FLY_API_TOKEN
+```
+
+之後每次 push 到 main（核准後）即由管線部署 SHA 映像，
+live URL：https://ai-cicd-workflow.fly.dev
 
 GHCR 套件為 private 時，Fly 另需要拉取憑證：建立一個具 `read:packages`
 權限的 classic PAT，在本地產生 DOCKER_AUTH_CONFIG 後加為同環境的 secret：

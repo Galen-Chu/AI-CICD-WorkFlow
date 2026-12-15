@@ -99,11 +99,13 @@ GitHub Environment **`production`**：
 
 ---
 
-## ✈️ Deployment · 部署目標（已接線：Fly.io）
+## ✈️ Deployment · 部署目標（Fly.io · 已上線）
 
-**選擇 Fly.io 的理由**：原生支援以映像 tag/digest 部署（與不可變交付物設計
-對齊）、第一級 `fly rollback`（與本 repo 的 SHA 回滾互補）、設定即程式碼
-（`fly.toml` 進版控）。區域 `nrt`（東京，離台灣最近），全程 HTTPS。
+App `ai-cicd-workflow` 由 Fly Launch UI 建立（iad 美東區，256MB shared VM）。
+選擇 Fly.io 的理由：原生支援以映像 tag/digest 部署（與不可變交付物設計對齊）、
+第一級 `fly rollback`（與本 repo 的 SHA 回滾互補）、設定即程式碼。
+
+Live URL：https://ai-cicd-workflow.fly.dev
 
 **設定狀態機**：`FLY_API_TOKEN` 未設定時，deploy 步驟以 warning 跳過、管線維持
 綠燈；設定後自動切換為實際部署 + live URL smoke test（60s 重試窗口）。
@@ -112,15 +114,15 @@ GitHub Environment **`production`**：
 
 | Secret | 必要性 | 來源 |
 |---|---|---|
-| `FLY_API_TOKEN` | 必要 | `fly tokens create deploy -a galen-ai-cicd-workflow` |
+| `FLY_API_TOKEN` | 必要 | `fly tokens create deploy -a ai-cicd-workflow` |
 | `DOCKER_AUTH_CONFIG` | 僅當 GHCR 套件維持 private | `{"auths":{"ghcr.io":{"auth":"<base64 USER:PAT>"}}}`，PAT 需 `read:packages` |
 
-一次性準備：`fly auth signup` → `fly apps create galen-ai-cicd-workflow` →
-設定上述 secrets。app 名稱若被占用，改 `fly.toml` 與 deploy.yml 的 `APP_NAME`。
+**注意**：Launch UI 生成的 fly.toml 預設 `internal_port = 8080`，與 Dockerfile 的
+gunicorn（8000）不符——併入時已修正為 8000，之後的部署才會健康。
 
 **回滾的兩條路**：
 1. 管 SHA（現有）：Dispatch deploy.yml 帶舊 SHA → 拉舊映像重新部署。
-2. Fly 原生：`fly rollback -a galen-ai-cicd-workflow`（回到上一個 release）。
+2. Fly 原生：`fly rollback -a ai-cicd-workflow`（回到上一個 release）。
 
 ---
 

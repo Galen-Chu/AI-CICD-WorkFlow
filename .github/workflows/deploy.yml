@@ -28,7 +28,7 @@ permissions:
 
 # APP_NAME must match `app` in fly.toml; used to build the public URL.
 env:
-  APP_NAME: galen-ai-cicd-workflow
+  APP_NAME: ai-cicd-workflow
 
 jobs:
   deploy:
